@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFF6DE">
+<title>Pamasko Dice!</title>
+<meta name="description" content="Tap the dice, roll a number, and see your Pamasko!">
+<meta property="og:title" content="Pamasko Dice!">
+<meta property="og:description" content="Tap the dice, roll a number, and see your Pamasko!">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #2B2257;
+    --ink-soft: #4A4170;
+    --cream: #FFF6DE;
+    --red: #C8203A;
+    --gold: #FFD23F;
+    --gold-text: #FFE066;
+    --die: clamp(128px, 38vw, 180px);
+    --half: calc(var(--die) / 2);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--cream);
+    color: var(--ink);
+    font-family: 'Fredoka', ui-rounded, 'Segoe UI', system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  body.locked { overflow: hidden; }
+  button { font-family: inherit; touch-action: manipulation; }
+
+  .app {
+    position: relative;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(12px, 2.4vh, 22px);
+    padding: max(18px, env(safe-area-inset-top)) 16px max(22px, env(safe-area-inset-bottom));
+  }
+  .app > * { position: relative; z-index: 1; }
+
+  /* Background decorations */
+  .deco { position: absolute !important; z-index: 0 !important; pointer-events: none; }
+  .blob { border-radius: 50%; }
+  .blob.pink { width: 360px; height: 360px; background: #FFE3EC; top: -150px; left: -150px; }
+  .blob.blue { width: 280px; height: 280px; background: #DDF2FB; bottom: -110px; right: -110px; }
+  .blob.mint { width: 140px; height: 140px; background: #DDF6E8; top: 40%; right: -40px; }
+  .star.gold { width: 46px; top: 9%; right: 10%; }
+  .star.purple { width: 34px; bottom: 30%; left: 4%; }
+  .star.pink { width: 26px; top: 26%; left: 8%; }
+
+  header { text-align: center; display: flex; flex-direction: column; gap: 4px; }
+  h1 { margin: 0; font-size: clamp(40px, 11vw, 60px); line-height: 1.05; font-weight: 700; letter-spacing: -0.5px; }
+  .sub { margin: 0; font-size: clamp(16px, 4.4vw, 22px); font-weight: 500; color: var(--ink-soft); }
+
+  .stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+  .pill {
+    display: flex; align-items: center; gap: 8px;
+    background: #fff; border: 3px solid var(--ink); border-radius: 999px;
+    padding: 6px 16px; box-shadow: 0 4px 0 var(--ink); min-height: 48px;
+  }
+  .pill .label { font-size: clamp(15px, 4vw, 18px); font-weight: 500; color: var(--ink-soft); }
+  .pill .value { font-size: clamp(20px, 5.4vw, 24px); font-weight: 700; }
+  .pill svg { width: 26px; height: 26px; flex: none; }
+
+  /* Dice */
+  .stage {
+    height: calc(var(--die) * 1.5);
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  }
+  .dice-btn {
+    position: relative; width: var(--die); height: var(--die);
+    padding: 0; margin: 0; border: 0; background: transparent; cursor: pointer;
+    perspective: 900px;
+  }
+  .dice-btn:focus-visible { outline: 4px dashed var(--ink); outline-offset: 16px; border-radius: 28px; }
+  .hop, .tilt, .cube { position: absolute; inset: 0; transform-style: preserve-3d; }
+  .tilt { transform: rotateX(-16deg) rotateY(20deg); transition: transform .2s ease; }
+  @media (hover: hover) { .dice-btn:hover .tilt { transform: rotateX(-16deg) rotateY(20deg) scale(1.06); } }
+  .dice-btn:active .tilt { transform: rotateX(-16deg) rotateY(20deg) scale(.95); }
+  .cube { transition: transform 1.1s cubic-bezier(.18,.84,.3,1); }
+  .face {
+    position: absolute; inset: 0;
+    background: #fff; border: calc(var(--die) * .028) solid var(--ink);
+    border-radius: calc(var(--die) * .17);
+    box-shadow: inset 0 calc(var(--die) * -.055) 0 #EDE8F7;
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+    padding: calc(var(--die) * .11);
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  }
+  .cell { display: flex; align-items: center; justify-content: center; }
+  .pip {
+    width: calc(var(--die) * .175); height: calc(var(--die) * .175); border-radius: 50%;
+    box-shadow: inset 0 calc(var(--die) * -.022) 0 rgba(0,0,0,.18);
+  }
+  .f1 { transform: rotateY(0deg) translateZ(var(--half)); }
+  .f6 { transform: rotateY(180deg) translateZ(var(--half)); }
+  .f3 { transform: rotateY(90deg) translateZ(var(--half)); }
+  .f4 { transform: rotateY(-90deg) translateZ(var(--half)); }
+  .f2 { transform: rotateX(90deg) translateZ(var(--half)); }
+  .f5 { transform: rotateX(-90deg) translateZ(var(--half)); }
+  .shadow {
+    width: calc(var(--die) * .95); height: calc(var(--die) * .12); margin-top: calc(var(--die) * .1);
+    border-radius: 50%; background: var(--ink); opacity: .22;
+  }
+  .hop.idle { animation: bob 2.6s ease-in-out infinite; }
+  .hop.rolling { animation: hop 1.15s ease-out; }
+  .shadow.idle { animation: shadowbob 2.6s ease-in-out infinite; }
+  .shadow.rolling { animation: shadowhop 1.15s ease-out; }
+
+  /* Status under the dice */
+  .status { min-height: clamp(64px, 11vh, 100px); display: flex; align-items: center; justify-content: center; text-align: center; }
+  .hint {
+    display: flex; align-items: center; gap: 8px;
+    background: #fff; border: 3px dashed var(--ink); border-radius: 999px;
+    padding: 10px 20px; font-size: clamp(18px, 5vw, 24px); font-weight: 600;
+    animation: wiggle 1.6s ease-in-out infinite;
+  }
+  .hint svg { width: 24px; height: 24px; flex: none; }
+  .rolling-text { font-size: clamp(26px, 7vw, 34px); font-weight: 700; color: var(--ink-soft); }
+  .result {
+    display: flex; align-items: center; gap: 12px;
+    border: 3px solid var(--ink); border-radius: 22px; padding: 8px 20px;
+    box-shadow: 0 5px 0 var(--ink); animation: pop .45s cubic-bezier(.2,1.4,.4,1) both;
+  }
+  .result .line { font-size: clamp(16px, 4.4vw, 20px); font-weight: 600; }
+  .result .amount { font-size: clamp(32px, 9vw, 44px); font-weight: 700; line-height: 1; }
+
+  /* Prize board */
+  .board { width: min(100%, 780px); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  h2 { margin: 0; font-size: clamp(18px, 4.8vw, 22px); font-weight: 600; }
+  .prizes {
+    list-style: none; margin: 0; padding: 10px 0 0; width: 100%;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px;
+  }
+  @media (min-width: 720px) { .prizes { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; } }
+  .prize {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 12px 6px 10px; border-radius: 20px; border: 3px solid transparent;
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+  }
+  .prize.picked { border-color: var(--ink); transform: translateY(-6px) scale(1.05); box-shadow: 0 6px 0 var(--ink); }
+  .tag {
+    position: absolute; top: -12px; background: var(--ink); color: #fff;
+    font-size: 11px; font-weight: 600; letter-spacing: .4px; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+  }
+  .mini {
+    width: clamp(40px, 11vw, 54px); height: clamp(40px, 11vw, 54px);
+    background: #fff; border: 3px solid var(--ink); border-radius: 12px;
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 5px;
+  }
+  .mini .pip { width: 72%; height: 72%; box-shadow: none; }
+  .prize .amount { font-size: clamp(19px, 5.2vw, 24px); font-weight: 700; }
+
+  .chunky {
+    font-size: 17px; font-weight: 600; color: var(--ink); background: var(--gold);
+    border: 3px solid var(--ink); border-radius: 999px; padding: 8px 20px; min-height: 48px;
+    box-shadow: 0 4px 0 var(--ink); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 8px;
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  .chunky svg { width: 18px; height: 18px; }
+  .chunky:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+  .chunky:disabled { opacity: .45; cursor: not-allowed; transform: none; box-shadow: 0 4px 0 var(--ink); }
+  .chunky:focus-visible { outline: 3px dashed var(--ink); outline-offset: 4px; }
+
+  /* Pamasko screen */
+  .overlay {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(43, 34, 87, .64);
+    display: flex; align-items: center; justify-content: center;
+    padding: max(56px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    animation: fadein .25s ease both;
+  }
+  .overlay[hidden] { display: none; }
+  .confetti-box { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .confetti { position: absolute; top: 0; border-radius: 3px; animation: fall 2.6s cubic-bezier(.3,.6,.5,1) forwards; }
+  .card {
+    position: relative; width: 100%; max-width: 540px;
+    background: var(--red); color: #fff; text-align: center;
+    border: 5px solid var(--ink); border-radius: 34px; box-shadow: 0 10px 0 var(--ink);
+    padding: clamp(52px, 12vw, 64px) clamp(18px, 5vw, 32px) clamp(24px, 6vw, 34px);
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+    animation: pop .45s cubic-bezier(.2,1.4,.4,1) both;
+  }
+  .card .parol {
+    position: absolute; top: clamp(-50px, -11vw, -40px); left: 50%;
+    width: clamp(78px, 20vw, 96px); margin-left: calc(clamp(78px, 20vw, 96px) / -2);
+    transform-origin: 50% 0; animation: swing 2.4s ease-in-out infinite;
+  }
+  .jackpot { background: var(--gold); color: var(--ink); font-size: 16px; font-weight: 700; letter-spacing: 1px; padding: 4px 14px; border-radius: 999px; }
+  .pamasko-line { font-size: clamp(20px, 6.2vw, 36px); line-height: 1.1; font-weight: 700; letter-spacing: 1px; }
+  .pamasko-amount {
+    font-size: clamp(44px, 15vw, 84px); line-height: 1; font-weight: 700;
+    color: var(--gold-text); text-shadow: 0 5px 0 var(--ink); white-space: nowrap;
+    animation: pop .55s cubic-bezier(.2,1.5,.4,1) 1s both;
+  }
+  .after { display: flex; flex-direction: column; align-items: center; gap: 16px; margin-top: 4px; animation: fadein .4s ease 1.5s both; }
+  .after p { margin: 0; font-size: clamp(16px, 4.4vw, 20px); font-weight: 500; }
+  .after .chunky { font-size: clamp(19px, 5.4vw, 22px); font-weight: 700; padding: 10px 28px; min-height: 54px; }
+
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+  @keyframes hop {
+    0% { transform: translateY(0); } 28% { transform: translateY(calc(var(--die) * -.45)); }
+    55% { transform: translateY(0); } 70% { transform: translateY(calc(var(--die) * -.12)); }
+    84% { transform: translateY(0); } 92% { transform: translateY(-5px); } 100% { transform: translateY(0); }
+  }
+  @keyframes shadowbob { 0%,100% { transform: scale(1); opacity: .22; } 50% { transform: scale(.88); opacity: .16; } }
+  @keyframes shadowhop { 0% { transform: scale(1); opacity: .22; } 28% { transform: scale(.55); opacity: .1; } 55% { transform: scale(1.05); opacity: .24; } 70% { transform: scale(.85); opacity: .18; } 100% { transform: scale(1); opacity: .22; } }
+  @keyframes pop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  @keyframes fadein { 0% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes wiggle { 0%,100% { transform: rotate(0); } 10% { transform: rotate(-4deg); } 20% { transform: rotate(4deg); } 30% { transform: rotate(0); } }
+  @keyframes swing { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+  @keyframes fall { 0% { transform: translateY(-40px) rotate(0); opacity: 1; } 100% { transform: translateY(110vh) rotate(540deg); opacity: 0; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hop.idle, .hop.rolling, .shadow.idle, .shadow.rolling, .hint, .confetti, .card .parol { animation: none; }
+    .pamasko-amount, .after { animation-delay: 0s; }
+    .cube { transition-duration: .01s; }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="deco blob pink" aria-hidden="true"></div>
+  <div class="deco blob blue" aria-hidden="true"></div>
+  <div class="deco blob mint" aria-hidden="true"></div>
+  <svg class="deco star gold" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#FFB800" stroke-width="2" stroke-linejoin="round"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>
+  <svg class="deco star purple" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#9B5DE5" stroke-width="2" stroke-linejoin="round"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>
+  <svg class="deco star pink" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#E8336D" stroke-width="2.4" stroke-linejoin="round"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>
+
+  <header>
+    <h1>Pamasko Dice!</h1>
+    <p class="sub">Tap the dice, roll a number, win pesos!</p>
+  </header>
+
+  <section class="stats" aria-label="Score">
+    <div class="pill">
+      <span class="label">Rolls</span>
+      <span class="value" id="rolls">0</span>
+    </div>
+  </section>
+
+  <section class="stage">
+    <button type="button" class="dice-btn" id="dice" aria-label="Roll the dice">
+      <div class="hop idle" id="hop">
+        <div class="tilt">
+          <div class="cube" id="cube"></div>
+        </div>
+      </div>
+    </button>
+    <div class="shadow idle" id="shadow" aria-hidden="true"></div>
+  </section>
+
+  <div class="status" id="status" aria-live="polite"></div>
+
+  <section class="board">
+    <h2>What each number wins</h2>
+    <ul class="prizes" id="prizes"></ul>
+  </section>
+
+  <button type="button" class="chunky" id="reset" disabled>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#2B2257" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+    Start over
+  </button>
+</main>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="pamaskoLine" hidden>
+  <div class="confetti-box" id="confetti" aria-hidden="true"></div>
+  <div class="card">
+    <svg class="parol" aria-hidden="true" viewBox="0 0 24 24" fill="#FFD23F" stroke="#2B2257" stroke-width="1.2" stroke-linejoin="round"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>
+    <span class="jackpot" id="jackpotTag" hidden>JACKPOT!</span>
+    <span class="pamasko-line" id="pamaskoLine">ANG PAMASKO MO AY....</span>
+    <span class="pamasko-amount" id="pamaskoAmount">10 PESOS</span>
+    <div class="after">
+      <p id="pamaskoNote">Lumabas ang 1 sa dice. Maligayang Pasko!</p>
+      <button type="button" class="chunky" id="again">Yehey! Roll ulit</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  // ---- Game settings: change these to adjust the prizes and the chances ----
+  var PRIZES = { 1: 10, 2: 20, 3: 30, 4: 100, 5: 200, 6: 500 };
+  // Relative chances (they don't need to add up to 100).
+  var CHANCES = { 1: 80, 2: 70, 3: 50, 4: 40, 5: 15, 6: 3 };
+  // ---------------------------------------------------------------------------
+
+  var PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  var STYLE = {
+    1: { bg: '#D7F5E6', pip: '#1A9A63' },
+    2: { bg: '#D6EFFB', pip: '#1A83BD' },
+    3: { bg: '#FFF0B3', pip: '#C08400' },
+    4: { bg: '#FFE0C2', pip: '#E06400' },
+    5: { bg: '#FFD9E6', pip: '#E2306A' },
+    6: { bg: '#E7DAFF', pip: '#7438E0' }
+  };
+  var TARGET = { 1: [0, 0], 2: [-90, 0], 3: [0, -90], 4: [0, 90], 5: [90, 0], 6: [0, 180] };
+  var CONFETTI_COLORS = ['#E2306A', '#FFD23F', '#1A83BD', '#1A9A63', '#7438E0', '#FF8A3D', '#FFFFFF'];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var dice = $('dice'), cube = $('cube'), hop = $('hop'), shadow = $('shadow');
+  var statusEl = $('status'), prizesEl = $('prizes'), rollsEl = $('rolls');
+  var resetBtn = $('reset'), overlay = $('overlay'), againBtn = $('again');
+
+  var state = { rx: 0, ry: 0, rolls: 0, rolling: false, face: null, open: false };
+  var timers = [];
+  var audioCtx = null;
+
+  function peso(n) { return '₱' + Number(n).toLocaleString('en-PH'); }
+
+  function buildPips(container, n) {
+    for (var i = 0; i < 9; i++) {
+      var cell = document.createElement('div');
+      cell.className = 'cell';
+      if (PIPS[n].indexOf(i) >= 0) {
+        var pip = document.createElement('div');
+        pip.className = 'pip';
+        pip.style.background = STYLE[n].pip;
+        cell.appendChild(pip);
+      }
+      container.appendChild(cell);
+    }
+  }
+
+  // Build the 3D dice
+  for (var n = 1; n <= 6; n++) {
+    var face = document.createElement('div');
+    face.className = 'face f' + n;
+    buildPips(face, n);
+    cube.appendChild(face);
+  }
+
+  // Build the prize board
+  for (var p = 1; p <= 6; p++) {
+    var li = document.createElement('li');
+    li.className = 'prize';
+    li.id = 'prize' + p;
+    li.style.background = STYLE[p].bg;
+    if (p >= 5) {
+      var tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = p === 6 ? 'JACKPOT' : 'RARE';
+      li.appendChild(tag);
+    }
+    var mini = document.createElement('div');
+    mini.className = 'mini';
+    mini.setAttribute('aria-hidden', 'true');
+    buildPips(mini, p);
+    li.appendChild(mini);
+    var sr = document.createElement('span');
+    sr.className = 'sr-only';
+    sr.textContent = 'Roll a ' + p + ': ';
+    li.appendChild(sr);
+    var amt = document.createElement('span');
+    amt.className = 'amount';
+    amt.textContent = peso(PRIZES[p]);
+    li.appendChild(amt);
+    prizesEl.appendChild(li);
+  }
+
+  function pickFace() {
+    var total = 0, k;
+    for (k = 1; k <= 6; k++) total += Math.max(0, CHANCES[k] || 0);
+    if (total <= 0) return 1 + Math.floor(Math.random() * 6);
+    var r = Math.random() * total;
+    for (k = 1; k <= 6; k++) {
+      r -= Math.max(0, CHANCES[k] || 0);
+      if (r < 0) return k;
+    }
+    return 6;
+  }
+
+  function spinTo(current, target, turns) {
+    var mod = ((current % 360) + 360) % 360;
+    var delta = (((target - mod) % 360) + 360) % 360;
+    return current + turns * 360 + delta;
+  }
+
+  function setCube() {
+    cube.style.transform = 'rotateX(' + state.rx + 'deg) rotateY(' + state.ry + 'deg)';
+  }
+
+  function restartAnim(el, cls) {
+    el.classList.remove('idle', 'rolling');
+    void el.offsetWidth; // restart the animation
+    el.classList.add(cls);
+  }
+
+  function renderStatus() {
+    statusEl.innerHTML = '';
+    if (state.rolling) {
+      var t = document.createElement('span');
+      t.className = 'rolling-text';
+      t.textContent = 'Rolling…';
+      statusEl.appendChild(t);
+    } else if (state.face) {
+      var box = document.createElement('div');
+      box.className = 'result';
+      box.style.background = STYLE[state.face].bg;
+      var line = document.createElement('span');
+      line.className = 'line';
+      line.textContent = 'You rolled a ' + state.face + '!';
+      var amount = document.createElement('span');
+      amount.className = 'amount';
+      amount.textContent = peso(PRIZES[state.face]);
+      box.appendChild(line);
+      box.appendChild(amount);
+      statusEl.appendChild(box);
+    } else {
+      var hint = document.createElement('div');
+      hint.className = 'hint';
+      hint.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#2B2257" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10"/><path d="M12 9.5a1.5 1.5 0 0 1 3 0V11"/><path d="M15 10.5a1.5 1.5 0 0 1 3 0v3.5a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.6-2.2L4.5 15a1.5 1.5 0 0 1 2.3-1.9L9 15V11"/></svg><span>Tap the dice to roll!</span>';
+      statusEl.appendChild(hint);
+    }
+  }
+
+  function renderBoard() {
+    for (var k = 1; k <= 6; k++) {
+      $('prize' + k).classList.toggle('picked', !state.rolling && state.face === k);
+    }
+    rollsEl.textContent = state.rolls;
+    resetBtn.disabled = state.rolls === 0 || state.rolling;
+  }
+
+  function unlockAudio() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = audioCtx || new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {}
+  }
+
+  function chime(faceNum) {
+    if (!audioCtx) return;
+    try {
+      var notes = faceNum === 6 ? [523, 659, 784, 1047, 1319] : faceNum === 5 ? [587, 740, 880, 1175] : [659, 880];
+      notes.forEach(function (f, i) {
+        var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'triangle';
+        o.frequency.value = f;
+        var t = audioCtx.currentTime + i * 0.09;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t); o.stop(t + 0.34);
+      });
+    } catch (e) {}
+  }
+
+  // ---- Rolling dice sound: short wooden clacks + soft thuds, synced to the bounce ----
+  var noiseBuf = null;
+  function getNoise(ctx) {
+    if (noiseBuf) return noiseBuf;
+    noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.2), ctx.sampleRate);
+    var d = noiseBuf.getChannelData(0);
+    for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return noiseBuf;
+  }
+  function clack(ctx, t, vol, freq) {
+    var src = ctx.createBufferSource();
+    src.buffer = getNoise(ctx);
+    var bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = freq;
+    bp.Q.value = 4;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+    src.start(t, Math.random() * 0.1);
+    src.stop(t + 0.07);
+  }
+  function thud(ctx, t, vol) {
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(160, t);
+    o.frequency.exponentialRampToValueAtTime(55, t + 0.12);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(t); o.stop(t + 0.18);
+  }
+  function rollSound() {
+    if (!audioCtx) return;
+    try {
+      var now = audioCtx.currentTime + 0.02;
+      var i, t;
+      // Shake in the hand: quick, uneven rattle
+      t = now;
+      for (i = 0; i < 9; i++) {
+        clack(audioCtx, t, 0.22, 2200 + Math.random() * 1800);
+        t += 0.028 + Math.random() * 0.022;
+      }
+      // First landing (matches the big bounce)
+      thud(audioCtx, now + 0.63, 0.35);
+      clack(audioCtx, now + 0.63, 0.3, 1600 + Math.random() * 800);
+      clack(audioCtx, now + 0.67, 0.2, 2400 + Math.random() * 900);
+      clack(audioCtx, now + 0.72, 0.14, 3000 + Math.random() * 800);
+      // Second, smaller bounce
+      thud(audioCtx, now + 0.96, 0.2);
+      clack(audioCtx, now + 0.96, 0.2, 1900 + Math.random() * 700);
+      clack(audioCtx, now + 1.0, 0.12, 2700 + Math.random() * 700);
+      // Settles
+      clack(audioCtx, now + 1.08, 0.08, 2300 + Math.random() * 600);
+    } catch (e) {}
+  }
+
+  function makeConfetti() {
+    var box = $('confetti');
+    box.innerHTML = '';
+    var count = state.face === 6 ? 60 : 36;
+    for (var i = 0; i < count; i++) {
+      var c = document.createElement('div');
+      c.className = 'confetti';
+      c.style.left = ((i * 37) % 100) + '%';
+      c.style.width = (8 + (i % 3) * 3) + 'px';
+      c.style.height = (12 + (i % 4) * 3) + 'px';
+      c.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+      c.style.animationDelay = ((i % 9) * 0.09).toFixed(2) + 's';
+      box.appendChild(c);
+    }
+  }
+
+  function openPamasko() {
+    var f = state.face;
+    $('pamaskoAmount').textContent = PRIZES[f].toLocaleString('en-PH') + ' PESOS';
+    $('pamaskoNote').textContent = 'Lumabas ang ' + f + ' sa dice. Maligayang Pasko!';
+    $('jackpotTag').hidden = f !== 6;
+    makeConfetti();
+    // Replay the reveal animations each time
+    var card = overlay.querySelector('.card');
+    overlay.hidden = true;
+    void card.offsetWidth;
+    overlay.hidden = false;
+    state.open = true;
+    document.body.classList.add('locked');
+    timers.push(setTimeout(function () { chime(f); }, 1000));
+    timers.push(setTimeout(function () { againBtn.focus({ preventScroll: true }); }, 1600));
+  }
+
+  function closePamasko() {
+    overlay.hidden = true;
+    state.open = false;
+    document.body.classList.remove('locked');
+    dice.focus({ preventScroll: true });
+  }
+
+  function roll() {
+    if (state.rolling || state.open) return;
+    unlockAudio();
+    rollSound();
+    var f = pickFace();
+    state.rx = spinTo(state.rx, TARGET[f][0], 2);
+    state.ry = spinTo(state.ry, TARGET[f][1], 3);
+    state.face = f;
+    state.rolling = true;
+    setCube();
+    restartAnim(hop, 'rolling');
+    restartAnim(shadow, 'rolling');
+    renderStatus();
+    renderBoard();
+    timers.push(setTimeout(function () {
+      state.rolling = false;
+      state.rolls += 1;
+      restartAnim(hop, 'idle');
+      restartAnim(shadow, 'idle');
+      renderStatus();
+      renderBoard();
+      openPamasko();
+    }, 1150));
+  }
+
+  function reset() {
+    timers.forEach(clearTimeout);
+    timers = [];
+    state.rolls = 0; state.face = null; state.rolling = false;
+    renderStatus();
+    renderBoard();
+  }
+
+  dice.addEventListener('click', roll);
+  againBtn.addEventListener('click', closePamasko);
+  resetBtn.addEventListener('click', reset);
+  overlay.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closePamasko();
+    if (e.key === 'Tab') { e.preventDefault(); againBtn.focus(); }
+  });
+
+  setCube();
+  renderStatus();
+  renderBoard();
+})();
+</script>
+</body>
+</html>
